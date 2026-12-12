@@ -635,20 +635,28 @@ class TestThermalScenarioReset:
 
 class TestBESSDeratingFix:
 
-    def test_derate_window_symmetric(self):
-        """Both discharge and charge derating must use the same 0.10 window."""
-        import inspect
-        from c2g_env.physics.bess import _SimpleBESSModel
-        src = inspect.getsource(_SimpleBESSModel.step)
-        # Old code had 0.05 for charge; that must be gone
-        lines_with_derate = [l for l in src.splitlines() if "0.05" in l and "derate" in l.lower()]
-        assert len(lines_with_derate) == 0, (
-            f"Old asymmetric 0.05 charge window still present: {lines_with_derate}. "
-            "Medium Bug #4 not fixed."
-        )
-        assert "_DERATE_WINDOW = 0.10" in src, (
-            "_DERATE_WINDOW constant not found. Medium Bug #4 not fixed."
-        )
+    @pytest.mark.parametrize(
+        "soc, direction, limit_key, fraction",
+        [
+            (0.85, -1, "max_charge_mw", 1.0),
+            (0.90, -1, "max_charge_mw", 0.5),
+            (0.95, -1, "max_charge_mw", 0.0),
+            (0.20, 1, "max_discharge_mw", 1.0),
+            (0.15, 1, "max_discharge_mw", 0.5),
+            (0.10, 1, "max_discharge_mw", 0.0),
+        ],
+    )
+    def test_derate_window_symmetric(self, soc, direction, limit_key, fraction):
+        """Reported limits follow the same 10% SOC window as dispatch."""
+        bess = _SimpleBESSModel()
+        bess.set_initial_soc(soc)
+        request = direction * bess.P_MAX_MW
+
+        first = bess.step(request)
+        assert first["actual_power_mw"] == pytest.approx(request * fraction)
+
+        second = bess.step(request)
+        assert second["actual_power_mw"] == pytest.approx(direction * first[limit_key])
 
     def test_energy_accounting_at_discharge_limit(self):
         """
