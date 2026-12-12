@@ -78,7 +78,7 @@ class _SimpleBESSModel:
 
     Power derating near SOC limits (avoids cliff-edge hard cut-off):
         P_discharge_max(SOC) = P_max · min(1, (SOC - SOC_min) / 0.10)
-        P_charge_max(SOC)    = P_max · min(1, (SOC_max - SOC) / 0.05)
+        P_charge_max(SOC)    = P_max · min(1, (SOC_max - SOC) / 0.10)
 
     Internal resistance heat:
         P_heat = R_int · I² ≈ R_int · (P / V_nom)²   (approximated at pack level)
@@ -189,8 +189,12 @@ class _SimpleBESSModel:
         self._age_frac  = min(self._age_frac, 1.0)
 
         # Effective SOC-dependent power limits for next step
-        p_disc_max = self.P_MAX_MW * min(1.0, (self._soc - self.SOC_MIN) / 0.10)
-        p_chrg_max = self.P_MAX_MW * min(1.0, (self.SOC_MAX - self._soc) / 0.05)
+        p_disc_max = self.P_MAX_MW * min(
+            1.0, (self._soc - self.SOC_MIN) / _DERATE_WINDOW
+        )
+        p_chrg_max = self.P_MAX_MW * min(
+            1.0, (self.SOC_MAX - self._soc) / _DERATE_WINDOW
+        )
 
         return {
             "actual_power_mw":    actual_power,
